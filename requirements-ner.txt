@@ -1,0 +1,6 @@
+# Install with --no-deps. Only the two model archives are used from Natasha.
+natasha==1.6.0
+navec==0.10.0
+slovnet==0.6.0
+razdel==0.5.0
+numpy==2.2.6

@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "glyftix Web",
+  "version": "0.21.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtC16QMBA3Zz9gGrESQK8uup91oip6t6BzYEfxXrfQdPsJ1Ksfxu6lH95CMSjoq5piekvTCgg/YxsO2v/BQWzZu11A6cUhmSmKWg/j5Z8OgXdTXysQ25n2dOy6kJZZD4fioMkBrfmQgxA/QDzbGRGk+muoJ1ed7jH06VAKpzOdoF2Lb+KKC/gQjFMHMzWY5ip4lyRmwEL3rHAV3S85TKJ+bo0UF6Ip3qlDt+6rtNrw68kD9dTM1MseF9xjBucESofXwJNvzL+SFSFe8GCG5hOrfx1m2h5gNRYOAlERUjm6xOeoSFIAY1qVzascOKTBw9MaYkndlskjzwLpMfyGxykdwIDAQAB",
+  "description": "Локальная проверка и маскирование данных в запросах к ИИ.",
+  "permissions": ["nativeMessaging", "scripting"],
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "glyftix Web · Проверка текста и документов",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": ["vault.js", "inline.js", "uploads.js", "content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["word.html", "sheet.html"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.deepseek.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
+      ]
+    },
+    {
+      "resources": ["assets/*.png"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://gemini.google.com/*"
+      ]
+    }
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://chat.deepseek.com/*",
+    "https://gemini.google.com/*"
+  ]
+}

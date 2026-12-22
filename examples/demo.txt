@@ -1,0 +1,3 @@
+Подготовь письмо по проекту «Severnyy mayak».
+Контакт: demo@example.org
+pаssword = "demo value"

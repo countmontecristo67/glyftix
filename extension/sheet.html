@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>glyftix · Локальная копия</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #242748;
+        background: white;
+        font: 14px/1.45 system-ui;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        padding: 15px;
+        gap: 12px;
+        border-bottom: 1px solid #dddff5;
+      }
+      img {
+        width: 93px;
+      }
+      strong {
+        flex: 1;
+      }
+      button {
+        background: #efeffd;
+        color: #423998;
+        border: 0;
+        border-radius: 9px;
+        padding: 9px 14px;
+        cursor: pointer;
+      }
+      p {
+        margin: 14px 18px;
+        overflow-wrap: anywhere;
+        color: #545979;
+      }
+      main {
+        overflow: auto;
+        flex: 1;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      td {
+        padding: 9px 15px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        min-width: 80px;
+        max-width: 480px;
+        border: 1px solid #e8ebf3;
+      }
+      tr:nth-child(even) {
+        background: #f5f7fb;
+      }
+      tr:first-child {
+        color: white;
+        background: #252955;
+        font-weight: 650;
+      }
+      td.mark {
+        background: #e2f6ec;
+        color: #115d45;
+      }
+    </style>
+    <script defer src="sheet.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="assets/brand.png" alt="glyftix" /><strong
+        >Локальная копия</strong
+      ><button>Закрыть</button>
+    </header>
+    <p></p>
+    <main><table></table></main>
+  </body>
+</html>

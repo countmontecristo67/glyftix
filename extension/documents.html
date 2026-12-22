@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Документы и OCR · glyftix Web</title>
+    <link rel="stylesheet" href="documents.css" />
+    <script defer src="vault.js"></script>
+    <script defer src="documents.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <img src="assets/brand.png" alt="glyftix" /><strong>Web</strong>
+      </div>
+      <span id="mode">Проверяю подключение…</span>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Документы и OCR</h1>
+          <p>
+            Здесь файлы обрабатываются на этом компьютере. В чат ничего
+            автоматически не отправляется.
+          </p>
+        </div>
+        <img src="assets/scan.png" alt="" />
+      </div>
+      <div class="bar">
+        <span id="session"></span
+        ><button id="forget">Стереть соответствия</button>
+      </div>
+      <div class="grid">
+        <section>
+          <h2>1. Подготовить копию</h2>
+          <p>
+            Выберите документ или снимок. glyftix извлечёт текст и применит
+            правила защиты.
+          </p>
+          <label class="file" for="source"
+            >Выбрать исходный файл<input id="source" type="file"
+          /></label>
+          <p class="hint">
+            TXT, CSV, TSV, DOCX, XLSX, PDF, PNG, JPG, WebP · до 4 МБ и 12 000
+            символов
+          </p>
+          <p id="status" role="status"></p>
+          <div id="preview" hidden>
+            <label for="clean">Текст для передачи</label>
+            <textarea readonly id="clean" spellcheck="false"></textarea>
+            <label class="review"
+              ><input type="checkbox" id="review" />Я сверил текст с оригиналом
+              и проверил, что в копии нет лишних данных.</label
+            >
+            <div class="buttons">
+              <button id="copy">Копировать</button><button id="txt">TXT</button
+              ><button id="docx">DOCX</button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>2. Восстановить ответ</h2>
+          <p>
+            Выберите файл с ответом или вставьте текст. Полные метки текущего
+            сеанса заменятся автоматически.
+          </p>
+          <label class="file" for="answer"
+            >Выбрать файл с метками<input id="answer" type="file"
+          /></label>
+          <textarea
+            id="paste"
+            placeholder="Или вставьте ответ с метками…"
+            aria-label="Ответ с метками"
+            spellcheck="false"
+          ></textarea>
+          <p id="restoreStatus" role="status"></p>
+          <div id="result" hidden>
+            <label for="original">Локальная копия с исходными данными</label
+            ><textarea id="original" readonly spellcheck="false"></textarea>
+            <div class="buttons">
+              <button id="copyOriginal">Копировать</button
+              ><button id="originalTxt">TXT</button
+              ><button id="originalDocx">DOCX</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <aside>
+        <h3>Перед отправкой</h3>
+        <p>
+          Передавайте только проверенную копию. Автоподмена через скрепку доступна только для таблиц в ChatGPT. Для автоматической подстановки в диалоге вставьте
+          текст с метками в исходную вкладку и попросите ИИ сохранить метки
+          дословно.
+        </p>
+        <p>
+          Копия содержит извлечённый текст без исходного оформления и вложений.
+          DOCX читается по основному тексту, XLSX — один лист со значениями без
+          формул. PDF — до 6 страниц. OCR работает для изображений и страниц PDF
+          без текстового слоя. Текст на отдельных иллюстрациях внутри документа
+          может быть пропущен.
+        </p>
+        <p>
+          Соответствия хранятся до 30 минут. Перезагрузка вкладки с
+          соответствиями или смена чата удалит их. Сохранённые файлы и системный
+          буфер обмена остаются у вас.
+        </p>
+      </aside>
+    </main>
+  </body>
+</html>

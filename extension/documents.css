@@ -1,0 +1,182 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #212447;
+  background: #f6f7fc;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+header,
+header div,
+.bar,
+.intro,
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #e4e6f4;
+  padding: 18px max(5%, calc((100% - 1060px) / 2));
+}
+header img {
+  width: 125px;
+}
+strong {
+  padding: 3px 11px;
+  background: #efefff;
+  color: #544bb7;
+  border-radius: 20px;
+}
+header span,
+.bar,
+.hint,
+aside,
+.review {
+  font-size: 14px;
+}
+main {
+  width: min(90%, 1060px);
+  margin: 26px auto 60px;
+}
+.intro img {
+  width: 108px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(28px, 4vw, 36px);
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 21px;
+}
+p {
+  color: #555c7c;
+  margin: 8px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+section {
+  border: 1px solid #e1e4f2;
+  background: white;
+  border-radius: 21px;
+  padding: 24px;
+}
+.bar {
+  margin: 14px 0 20px;
+  color: #434383;
+}
+.bar button {
+  background: transparent;
+  color: #a42e4c;
+  padding: 6px;
+}
+button,
+.file {
+  cursor: pointer;
+  border: none;
+  color: white;
+  background: #5751c7;
+  border-radius: 11px;
+  font: 600 14px system-ui;
+  padding: 11px 16px;
+}
+.file {
+  display: block;
+  position: relative;
+  text-align: center;
+  padding: 18px;
+  margin: 18px 0 12px;
+  color: #4840ba;
+  background: #f4f3ff;
+  border: 1px dashed #8984da;
+}
+.file:focus-within {
+  outline: 2px solid #5550ca;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:hover {
+  background: #e8e7ff;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+textarea {
+  margin-top: 8px;
+  resize: vertical;
+  width: 100%;
+  height: 220px;
+  border-radius: 12px;
+  padding: 14px;
+  font: 15px/1.5 system-ui;
+  color: inherit;
+  background: #fbfbff;
+  border: 1px solid #c8cee3;
+}
+#paste {
+  height: 92px;
+}
+label {
+  font-weight: 600;
+}
+.review {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.buttons {
+  margin-top: 14px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+[role="status"] {
+  font-size: 14px;
+  color: #4640a8;
+  margin: 14px 0;
+  white-space: pre-line;
+}
+.error {
+  color: #a12941 !important;
+}
+aside {
+  margin-top: 24px;
+}
+aside h3 {
+  font-size: 16px;
+}
+@media (max-width: 760px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  header,
+  .bar {
+    flex-wrap: wrap;
+  }
+  .intro img {
+    width: 70px;
+  }
+  section {
+    padding: 18px;
+  }
+}

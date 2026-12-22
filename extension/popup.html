@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>glyftix Web</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script defer src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img width="121" src="assets/brand.png" alt="glyftix" /><span
+        id="connection"
+        >Проверяю…</span
+      >
+    </header>
+    <div id="tab-status" role="status">Проверяю вкладку…</div>
+    <button id="reconnect" hidden>Подключить к вкладке</button>
+    <div id="route"></div>
+    <button id="device-settings">Подключение к Personal</button>
+    <button id="documents" class="primary">Документы и OCR</button>
+    <details id="recovery" hidden>
+      <summary>Восстановить ответ</summary>
+      <p id="empty" hidden></p>
+      <p id="waiting" hidden>
+        Ожидаю первую реплику для подтверждения диалога…
+      </p>
+      <details>
+        <summary>Вставить ответ вручную</summary>
+        <textarea
+          id="answer"
+          aria-label="Ответ с метками"
+          maxlength="50000"
+          placeholder="Ответ ИИ с метками"
+        ></textarea>
+        <button id="clear-answer" hidden>Очистить поле</button>
+      </details>
+      <button id="restore">Восстановить последний ответ</button>
+      <p id="restore-status" role="status"></p>
+      <pre id="restored" hidden></pre>
+      <button id="copy-restored" hidden>Скопировать с исходными данными</button>
+      <button id="forget">Удалить соответствия</button>
+    </details>
+    <section>
+      <div>
+        <h1>Приватный черновик</h1>
+        <p>Текст черновика и его проверка не попадают в журнал.</p>
+      </div>
+      <img id="face" alt="" src="assets/wave.png" />
+    </section>
+    <textarea
+      id="draft"
+      aria-label="Текст для проверки"
+      maxlength="12000"
+      placeholder="Напишите или вставьте запрос…"
+    ></textarea>
+    <div class="tools">
+      <button id="sample">Вставить пример</button
+      ><button id="clear">Очистить</button>
+    </div>
+    <button class="primary" id="run">Проверить текст</button>
+    <article hidden aria-live="polite">
+      <b></b>
+      <p></p>
+      <pre></pre>
+      <button id="copy" class="primary">Скопировать результат</button>
+    </article>
+    <footer>ChatGPT · Claude · DeepSeek · Gemini</footer>
+  </body>
+</html>

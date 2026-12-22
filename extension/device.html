@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Подключение · glyftix</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script defer src="device.js"></script>
+  </head>
+  <body class="setup">
+    <main>
+      <img width="132" src="assets/brand.png" alt="glyftix" />
+      <h1>Подключить Web к Personal</h1>
+      <p id="current">Проверяю подключение…</p>
+      <p>
+        Выберите доверенный файл из раздела «Устройства» админ-панели. Для
+        браузера можно выпустить отдельное устройство.
+      </p>
+      <input
+        type="file"
+        id="file"
+        accept=".json"
+        aria-label="Файл .device.json"
+      />
+      <p id="preview"></p>
+      <p>
+        После подключения браузер будет получать правила и передавать сведения о
+        срабатываниях в чатах и документах напрямую. При включённом сборе для
+        расследований администратору также доступны исходные значения замен.
+        Подключение общее для Chrome и Chromium в этой учётной записи Linux.
+      </p>
+      <button id="connect" class="primary" disabled>Подключить</button>
+      <p id="feedback" role="status"></p>
+    </main>
+  </body>
+</html>
