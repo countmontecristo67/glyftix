@@ -44,7 +44,8 @@ main {
   width: min(90%, 1060px);
   margin: 26px auto 60px;
 }
-.intro img {
+.intro #face {
+  flex-shrink: 0;
   width: 108px;
 }
 h1,
@@ -173,7 +174,7 @@ aside h3 {
   .bar {
     flex-wrap: wrap;
   }
-  .intro img {
+  .intro #face {
     width: 70px;
   }
   section {

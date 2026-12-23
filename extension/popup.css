@@ -42,6 +42,7 @@ p {
   font-size: 13px;
 }
 #face {
+  flex-shrink: 0;
   width: 88px;
 }
 textarea,

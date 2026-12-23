@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const local = globalThis.glyftixVault;
+const face = globalThis.glyftixMascot?.($("face"), null, $("face"));
 let tab,
   session,
   revision = 0,
@@ -39,6 +40,7 @@ function resetAnswer() {
   $("result").hidden = true;
 }
 function reset() {
+  face?.("idle");
   resetSource();
   resetAnswer();
   for (const id of ["paste", "source", "answer"]) $(id).value = "";
@@ -121,6 +123,7 @@ function detail(e) {
 async function mask(file) {
   resetSource();
   const id = revision;
+  face?.(/\.(png|jpe?g|webp)$/i.test(file.name) ? "vision" : "document");
   note("status", "Распознаю и проверяю текст…");
   try {
     const { text, ocr } = await read(file);
@@ -174,10 +177,14 @@ async function mask(file) {
         summary +
         (r.auditError ? " Не удалось записать событие." : ""),
     );
+    face?.(r.count ? "mask" : "safe");
     $("clean").value = clean;
     $("preview").hidden = false;
   } catch (e) {
-    if (id === revision) note("status", detail(e), true);
+    if (id === revision) {
+      face?.(/запрещена|не пройдена/.test(e.message) ? "block" : "offline");
+      note("status", detail(e), true);
+    }
   }
 }
 async function restore(file) {
@@ -201,6 +208,7 @@ async function restore(file) {
           : ""),
       !!r.unknown,
     );
+    face?.("restore");
     $("original").value = r.restored;
     $("result").hidden = false;
   } catch (e) {

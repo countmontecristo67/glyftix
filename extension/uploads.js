@@ -319,6 +319,10 @@
               ? "Vision распознаёт текст на этом компьютере…"
               : "Проверяю таблицу на этом компьютере…"),
         );
+        globalThis.glyftixAnimate?.(
+          "file",
+          imageFile(file) ? "vision" : "document",
+        );
         const item = await prepare(file, session, batch, position);
         delete item.scan.encoded;
         prepared.push(item);
@@ -373,6 +377,10 @@
           chrome.runtime
             .sendMessage({ op: "incident", event: scan.event, flag: "masked" })
             .catch(() => {});
+      globalThis.glyftixAnimate?.(
+        "file",
+        prepared.some(({ scan }) => scan.count) ? "mask" : "safe",
+      );
       if (multi)
         return show(
           "Передано сайту копий — " +
@@ -391,6 +399,14 @@
             : "Совпадений нет."),
       );
     } catch (e) {
+      globalThis.glyftixAnimate?.(
+        "file",
+        /отменена/.test(e.message)
+          ? ""
+          : /политик|совпадения/.test(e.message)
+            ? "block"
+            : "offline",
+      );
       show(
         (multi
           ? "Файл " + position + ". Ничего не прикреплено. "

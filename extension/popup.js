@@ -2,15 +2,26 @@ const $ = (s) => document.querySelector(s),
   field = $("#draft");
 let vaultTab, vaultSession;
 let ticket = 0;
+const portrait = $("#face");
+const showFace = globalThis.glyftixMascot?.(portrait, null, portrait);
 function face(name) {
-  $("#face").src = "assets/" + name + ".png";
+  showFace?.(
+    {
+      wave: "idle",
+      code: "typing",
+      think: "offline",
+      redact: "mask",
+      approve: "safe",
+      send: "safe",
+    }[name] ?? name,
+  );
 }
-function clear() {
+function clear(typing = false) {
   ticket++;
   $("article").hidden = true;
   $("article pre").textContent = "";
   $("#copy").textContent = "Скопировать результат";
-  face("wave");
+  face(typing && field.value ? "code" : "wave");
 }
 function show(message, detail, safe) {
   $("article").hidden = false;
@@ -19,7 +30,9 @@ function show(message, detail, safe) {
   $("article pre").textContent = safe ?? "";
   $("article pre").hidden = $("#copy").hidden = !safe;
 }
-field.addEventListener("input", clear);
+field.addEventListener("input", () => {
+  clear(true);
+});
 $("#clear").onclick = () => {
   clear();
   field.value = "";
@@ -167,7 +180,13 @@ async function tabStatus(retry = false) {
     if (retry)
       await chrome.scripting.executeScript({
         target: { tabId: tab.id, frameIds: [0] },
-        files: ["vault.js", "inline.js", "uploads.js", "content.js"],
+        files: [
+          "vault.js",
+          "inline.js",
+          "uploads.js",
+          "mascot.js",
+          "content.js",
+        ],
       });
     const info = await ping(tab.id);
     if (info.version !== manifest.version) {
@@ -283,6 +302,7 @@ async function restore(text) {
     r.count +
     (r.unknown ? " · Неизвестных меток " + r.unknown : "") +
     " · Только в glyftix";
+  face("restore");
   $("#restored").textContent = r.restored;
   $("#restored").hidden = $("#copy-restored").hidden = false;
 }

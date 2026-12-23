@@ -612,6 +612,14 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
         expect(panel.locator("#restored")).to_have_text(crm)
         assert "123-45-67" not in bulk.content()
         bulk.bring_to_front()
+        # A wrapper exists before its isolated frame has rendered the value.
+        # Only visibly restored words are eligible for clipboard replacement.
+        bulk.wait_for_function(
+            """n => [...document.querySelectorAll('[data-glyftix-word]')]
+                .filter(el => el.style.userSelect === 'all').length === n""",
+            arg=len(aliases),
+            timeout=10000,
+        )
         bulk.locator("[data-message-author-role=assistant]").evaluate(
             "el=>{document.activeElement.blur();getSelection().selectAllChildren(el)}"
         )

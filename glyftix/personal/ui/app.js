@@ -238,7 +238,7 @@ function render() {
     icon("user") +
     "</i><div><b>" +
     (agent ? "Сотрудник" : "Администратор") +
-    "</b><br><small>glyftix · 0.21.0</small></div>";
+    "</b><br><small>glyftix · 0.22.0</small></div>";
   if (limited) {
     $("#tip").textContent =
       state.role === "observer"

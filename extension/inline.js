@@ -17,6 +17,7 @@
   function displayed(host, entry) {
     if (entry.shown) return;
     entry.shown = true;
+    globalThis.glyftixAnimate?.("restored");
     const auditDevice = vault.auditDevice(entry.key);
     if (!auditDevice) return;
     const reply = host.closest(selector);

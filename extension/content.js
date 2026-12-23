@@ -51,9 +51,13 @@
   // Create the panel without HTML parsing sinks, including on Trusted Types pages.
   const style = document.createElement("style");
   style.textContent = `
- :host{all:initial!important;position:fixed!important;z-index:2147483646!important;right:16px!important;bottom:104px!important;display:block!important; font:14px/1.45 Arial,sans-serif!important;color:#1b2144!important}
+ :host{all:initial!important;position:fixed!important;z-index:2147483646!important;left:var(--gx-left,auto)!important;top:var(--gx-top,auto)!important;right:var(--gx-right,16px)!important;bottom:var(--gx-bottom,104px)!important;display:block!important; font:14px/1.45 Arial,sans-serif!important;color:#1b2144!important}
  *{box-sizing:border-box}button{font:inherit;cursor:pointer;background:white;border:0;color:inherit;font-weight:600}
- #badge{display:flex;align-items:center;gap:6px;border-radius:26px;box-shadow:0 3px 20px #11143922;border:1px solid #dedff4;padding:3px 8px;float:right;position:relative}
+ #badge{display:flex;align-items:center;gap:6px;border-radius:26px;box-shadow:0 3px 20px #11143922;border:1px solid #dedff4;padding:1px 6px;float:right;position:relative;touch-action:none;user-select:none}
+ #badge:has(#count:empty):has(#recording[hidden]){background:transparent;box-shadow:none;border-color:transparent;padding:0}
+ #mascot{display:block;width:68px;height:68px;pointer-events:none;filter:drop-shadow(0 1px 2px #ffffffb0) drop-shadow(0 3px 5px #17145228)}
+ #mascot svg{display:block;width:100%;height:100%}
+ #hideMascot{color:#5554ae;font-size:12px;padding:4px}
  #badge img{width:42px;height:42px;object-fit:contain}
  #count{background:#eeefff;color:#3b3d87;border-radius:20px;padding:2px 6px;font-size:12px}#count:empty{display:none}
  #panel{width:min(326px,calc(100vw - 32px));margin-bottom:10px;background:white;border:1px solid #e3e3f3;box-shadow:0 10px 38px #19194422;border-radius:20px;padding:17px;max-height:calc(100vh - 200px);overflow:auto}
@@ -62,7 +66,7 @@
  pre{border-radius:10px;background:#f3f4fc;padding:10px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:145px;overflow:auto;font:inherit}
  #replace,#retry{padding:10px;border-radius:10px;margin-top:8px;width:100%;font-size:13px;background:#5954ce;color:white}
  small{display:block;color:#656986;font-size:11px;margin-top:12px}
- @media(max-width:700px){:host{bottom:145px!important;right:8px!important}#badge img{width:32px;height:32px}#panel{max-height:calc(100dvh - 215px)}}
+ @media(max-width:700px){:host{bottom:var(--gx-bottom,145px)!important;right:var(--gx-right,8px)!important}#mascot{width:54px;height:54px}#badge img{width:32px;height:32px}#panel{max-height:calc(100dvh - 215px)}}
  `;
   root.append(style);
   function node(parent, tag, id = "", label = "") {
@@ -86,7 +90,10 @@
   node(panel, "button", "retry", "Повторить проверку");
   node(panel, "small");
   const badge = node(root, "button", "badge");
-  node(badge, "img").alt = "";
+  const fallback = node(badge, "img");
+  fallback.alt = "";
+  const art = node(badge, "span", "mascot");
+  const hideMascot = node(panel, "button", "hideMascot", "Спрятать маскота");
   node(badge, "span", "count");
   const recording = node(badge, "span", "recording", "Журнал замен");
   recording.hidden = true;
@@ -104,6 +111,22 @@
   const $ = (s) => root.querySelector(s),
     asset = (n) => chrome.runtime.getURL("assets/" + n + ".png");
   $("#brand").src = asset("brand");
+  let mascot;
+  function animate(method, ...args) {
+    try {
+      return mascot?.[method](...args);
+    } catch {
+      mascot = null;
+      fallback.hidden = false;
+      art.hidden = hideMascot.hidden = true;
+    }
+  }
+  try {
+    mascot = globalThis.glyftixMascot?.(host, badge, art, panel);
+  } catch {}
+  fallback.hidden = !!mascot;
+  art.hidden = hideMascot.hidden = !mascot;
+  globalThis.glyftixAnimate = animate;
   let editor,
     revision = 0,
     timer,
@@ -119,7 +142,19 @@
     $("#panel").hidden = !visible;
     $("#badge").setAttribute("aria-expanded", String(visible));
   };
-  function draw(pic, title, message = "", count = "") {
+  function draw(pic, title, message = "", count = "", scene) {
+    const pose =
+      scene ??
+      {
+        wave: "idle",
+        scan: "scan",
+        block: "block",
+        approve: "safe",
+        redact: "detected",
+        think: "offline",
+      }[pic];
+    hideMascot.hidden = !mascot || !["idle", "safe", "mask"].includes(pose);
+    animate("status", pose);
     $("#badge img").src = asset(pic);
     $("#badge").title =
       "glyftix · " + title + (recording.hidden ? "" : " · " + disclosure);
@@ -188,9 +223,16 @@
       draw("wave", "Готов к проверке", "Введите текст запроса.");
       return;
     }
-    draw("scan", "Проверяю…", "Дождитесь результата.");
+    draw(
+      "scan",
+      "Проверяю…",
+      "Дождитесь результата.",
+      "",
+      delay ? "typing" : "scan",
+    );
     timer = setTimeout(async () => {
       if (ticket !== revision || !el.isConnected) return;
+      animate("status", "scan");
       let response;
       const session = vault.state().session;
       try {
@@ -226,15 +268,18 @@
         }
         return;
       }
-      display();
-      if (result.error || result.action === "BLOCK") open(true);
-      else if (afterMask && result.action === "ALLOW") {
+      if (!result.error && afterMask && result.action === "ALLOW") {
         draw(
           "approve",
           "Данные скрыты",
           "Текст проверен повторно. Проверьте замену перед отправкой.",
+          "",
+          "mask",
         );
         open(false);
+      } else {
+        display();
+        if (result.error || result.action === "BLOCK") open(true);
       }
     }, delay);
   }
@@ -255,7 +300,10 @@
     return null;
   }
   function mount() {
-    if (!host.isConnected && document.body) document.body.append(host);
+    if (!host.isConnected && document.body) {
+      document.body.append(host);
+      animate("mount");
+    }
   }
   document.addEventListener(
     "focusin",
@@ -355,7 +403,13 @@
   }
   for (const name of ["pointerdown", "mousedown", "click"])
     window.addEventListener(name, intercept, true);
-  $("#badge").onclick = () => open($("#panel").hidden);
+  $("#badge").onclick = (e) => {
+    if (animate("click", e) !== false) open($("#panel").hidden);
+  };
+  hideMascot.onclick = () => {
+    open(false);
+    animate("hide");
+  };
   $("#close").onclick = () => open(false);
   $("#retry").onclick = () => {
     if (editor) check(editor, 0);
@@ -422,7 +476,12 @@
   }
   // ChatGPT replaces the composer on navigation and may leave an empty
   // hidden textarea in the same form as the active contenteditable.
+  let route = location.pathname;
   function reconcile() {
+    if (route !== location.pathname) {
+      route = location.pathname;
+      if (["/", "/new", "/app"].includes(route)) animate("greet");
+    }
     if (editor && !usable(editor)) {
       clearTimeout(timer);
       revision++;
@@ -432,9 +491,11 @@
       composing = false;
       open(false);
       $("pre").textContent = "";
+      animate("pause");
       host.remove();
     }
     if (!chrome.runtime?.id) {
+      animate("pause");
       host.remove();
       return;
     }
