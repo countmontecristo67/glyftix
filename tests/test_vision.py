@@ -63,6 +63,35 @@ class Vision(unittest.TestCase):
             result = {"action": "MASK", "count": len(hits), "findings": hits}
             self.assertEqual(vision.label_fields(text, regions, result), [])
 
+    def test_printed_names_require_confident_whole_words(self):
+        text = "СНИЛС\nФамилия ИВАНОВ\nИмя ИВАН\nОтчество ИВАНОВИЧ"
+        regions = vision.WordRegions()
+        for i, match in enumerate(vision.printed_names(text)):
+            box = (100, 40 * i, 200, 40 * i + 20)
+            regions.append((*match.span(2), box))
+            regions.confidence[box] = [95, 55, 93][i]
+
+        def labels(source):
+            result = vision.evaluate(
+                default(),
+                source,
+                ocr=True,
+                grid_hits=vision.image_hints(source, regions),
+            )
+            return [f["value"] for f in vision.label_fields(source, regions, result)]
+
+        self.assertEqual(labels(text), ["ИВАНОВ", "ИВАНОВИЧ"])
+        self.assertEqual(labels(text + "-123"), ["ИВАНОВ"])
+        self.assertEqual(labels(text + "\n112-233-445 95"), [])
+        regions.confidence.clear()
+        self.assertEqual(labels(text), [])
+
+    def test_single_name_label_stays_on_its_line(self):
+        first = (10, 10, 90, 30)
+        self.assertEqual(vision.name_box([first, (95, 10, 150, 30)]), (10, 10, 150, 30))
+        self.assertEqual(vision.name_box([first, (95, 40, 150, 60)]), first)
+        self.assertEqual(vision.name_box([first, (195, 10, 250, 30)]), first)
+
     def test_multiple_boxes_and_no_metadata(self):
         r = self.process(
             words("Телефон", "+7", "900", "123", "45", "67"), words("Телефон")

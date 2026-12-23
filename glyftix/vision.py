@@ -102,6 +102,41 @@ def rectangles(result, regions, cells=()):
             yield (x - pad, y - pad, right + pad, bottom + pad)
 
 
+def printed_names(text):
+    names = list(
+        re.finditer(
+            r"(?im)^[ \t]*(фамилия|имя|отчество)[ \t:—-]+([а-яё]{2,30}(?:-[а-яё]{2,30})?)\b",
+            text,
+        )
+    )
+    if len({m[1].lower() for m in names}) >= 2:
+        yield from names
+
+
+def verified_name_spans(text, regions):
+    """Only trust complete labelled lines with a high-quality OCR value."""
+    quality = getattr(regions, "confidence", {})
+    words = {(start, end): quality.get(box, -1) for start, end, box in regions}
+    for match in printed_names(text):
+        span = match.span(2)
+        if not 80 <= words.get(span, -1) <= 100:
+            continue
+        if text[match.end() :].partition("\n")[0].strip():
+            continue
+        yield span
+
+
+def name_box(boxes):
+    """Use one label across adjacent parts of a single name on one line."""
+    anchor = max(boxes, key=lambda box: box[2] - box[0])
+    x, y, right, bottom = boxes[0]
+    for left, top, end, base in boxes[1:]:
+        if not (0 <= left - right <= bottom - y and top < bottom and base > y):
+            return anchor
+        y, right, bottom = min(y, top), end, max(bottom, base)
+    return x, y, right, bottom
+
+
 def label_fields(text, regions, result):
     """Only original, unambiguous spans may enter the isolated tab vault."""
     if not result["count"] or result["action"] == "BLOCK":
@@ -109,6 +144,7 @@ def label_fields(text, regions, result):
     hits = result["findings"]
     # A disabled secret detector must not let an overlapping email become reversible.
     protected = [h for h in scan(text) if h.kind not in REVERSIBLE]
+    verified = set(verified_name_spans(text, regions))
     fields = []
     unique = set()
     for hit in hits:
@@ -125,11 +161,13 @@ def label_fields(text, regions, result):
         ):
             continue
         value = text[a:b]
-        if hit["source"] == "uncertain":
+        if hit["source"] == "uncertain" and not (
+            kind == "PERSON" and (a, b) in verified
+        ):
             continue
         if hit["source"] == "ner" and sum(c.isalpha() for c in value) < 3:
             continue
-        # Anchor in a single OCR word. Never draw across unrelated cells.
+        # Keep the label inside the corresponding word or adjacent name parts.
         boxes = [box for start, end, box in regions if a < end and start < b]
         if boxes:
             if len(unique) >= 100 and (kind, value) not in unique:
@@ -139,7 +177,9 @@ def label_fields(text, regions, result):
                 {
                     "kind": kind,
                     "value": value,
-                    "box": max(boxes, key=lambda box: box[2] - box[0]),
+                    "box": name_box(boxes)
+                    if kind == "PERSON"
+                    else max(boxes, key=lambda box: box[2] - box[0]),
                 }
             )
 
@@ -152,15 +192,8 @@ def intersects(a, b):
 
 def document_hints(text):
     """Recognize printed form fields and a damaged PAN without guessing digits."""
-    names = list(
-        re.finditer(
-            r"(?im)^[ \t]*(фамилия|имя|отчество)[ \t:—-]+([а-яё]{2,30}(?:-[а-яё]{2,30})?)\b",
-            text,
-        )
-    )
-    if len({m[1].lower() for m in names}) >= 2:
-        for m in names:
-            yield *m.span(2), "PERSON", False
+    for m in printed_names(text):
+        yield *m.span(2), "PERSON", False
 
     # A slash may be part of a damaged OCR token. Require card layout,
     # an expiry and a banking cue, never interpret a random slash as a digit.

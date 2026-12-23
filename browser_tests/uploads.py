@@ -309,6 +309,61 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
         page.wait_for_function("pasted.length===1", timeout=6000)
         assert page.evaluate("pasted[0]").startswith("glyftix-")
         print("Vision paste OK")
+        page.goto("https://chatgpt.com/?test=names")
+        expect(page.locator("[data-glyftix]")).to_be_visible()
+        form = Image.new("RGB", (960, 370), "white")
+        for i, line in enumerate(
+            ["СНИЛС", "Фамилия: ИВАНОВ", "Имя: ИВАН", "Отчество: ИВАНОВИЧ"]
+        ):
+            ImageDraw.Draw(form).text(
+                (40, 10 + 84 * i),
+                line,
+                fill="black",
+                font=ImageFont.truetype("DejaVuSans.ttf", 44),
+            )
+        card = Path(td) / "form.png"
+        form.save(card)
+        file.set_input_files(card)
+        expect(preview).to_be_visible(timeout=12000)
+        bounds = preview.bounding_box()
+        page.mouse.click(
+            bounds["x"] + bounds["width"] * 0.42, bounds["y"] + bounds["height"] - 40
+        )
+        page.wait_for_function(
+            "async()=> (await navigator.clipboard.readText()).includes('[PERSON_')",
+            timeout=4000,
+        )
+        guide = page.evaluate("navigator.clipboard.readText()")
+        names = re.findall(r"\[PERSON_\d+_[a-z]{12}\]", guide)
+        assert len(set(names)) == 3 and "ИВАН" not in guide
+        page.mouse.click(
+            bounds["x"] + bounds["width"] - 92, bounds["y"] + bounds["height"] - 40
+        )
+        page.wait_for_function("received.length===2", timeout=6000)
+        page.evaluate(
+            """keys=>{
+              document.querySelector('[data-message-author-role=user]').textContent="Повтори ФИО";
+              history.pushState({}, "", "/c/names");
+              document.querySelector('[data-message-author-role=assistant]').textContent=keys.join(" ");
+            }""",
+            names,
+        )
+        page.wait_for_function(
+            """()=> [...document.querySelectorAll('[data-glyftix-word]')]
+                .filter(el=>el.style.userSelect==='all').length===3""",
+            timeout=8000,
+        )
+        page.evaluate("""()=>{
+          document.activeElement.blur();
+          getSelection().selectAllChildren(document.querySelector('[data-message-author-role=assistant]'));
+        }""")
+        page.keyboard.press("Control+c")
+        assert page.evaluate("navigator.clipboard.readText()").split() == [
+            "ИВАНОВ",
+            "ИВАН",
+            "ИВАНОВИЧ",
+        ]
+        print("Vision labelled form, exact name recovery and copy OK")
         # Neither the originals nor the first approved image may be dispatched
         # while another file in the same selection is still pending.
         page.goto("https://chatgpt.com/?test=batch")
