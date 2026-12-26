@@ -46,5 +46,41 @@ def run():
                 assert coverage
 
 
+def ledger():
+    """Different values per row and identical safe controls in an unruled table."""
+    im = Image.new("RGB", (880, 316), "white")
+    draw = ImageDraw.Draw(im)
+    font = ImageFont.truetype("DejaVuSans.ttf", 22)
+    numbers = ["0013278419", "0025091136", "0007863148", "0001398427"]
+    labels = [("ID", "Паспорт РФ", "Артикул")]
+    for i, row in enumerate(
+        labels + [(str(i), v, v) for i, v in enumerate(numbers, 6)]
+    ):
+        for x, word in zip((34, 167, 544), row):
+            draw.text((x, 19 + 55 * i), word, font=font, fill="black")
+    for enabled in (False, True):
+        result = vision.prepare(
+            base64.b64encode(vision.raster(im)),
+            {"policy": dict(default(), contextEngine=enabled), "version": 1},
+            None,
+            None,
+            reversible=True,
+        )
+        assert "error" not in result, result.get("error")
+        assert not result["fields"], "Document values became reversible"
+        out = vision.image_copy(base64.b64decode(result["encoded"]))
+        for box in [(0, 0, 120, 316), (495, 0, 880, 316), (0, 0, 880, 55)]:
+            assert im.crop(box).tobytes() == out.crop(box).tobytes()
+        for i in range(len(numbers)):
+            y = 74 + 55 * i
+            area = (140, y, 420, y + 34)
+            original = im.crop(area).convert("L").tobytes()
+            clean = out.crop(area).convert("L").tobytes()
+            assert clean.count(0) > original.count(0) > 0
+            assert all(b == 0 for a, b in zip(original, clean) if a < 128)
+        print("ledger", enabled, result["count"])
+
+
 if __name__ == "__main__":
     run()
+    ledger()

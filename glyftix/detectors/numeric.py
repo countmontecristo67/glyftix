@@ -28,6 +28,9 @@ _LABELS = {
         "полис ОМС",
         "номер полиса ОМС",
         "полис обязательного медицинского страхования",
+        "health policy",
+        "health insurance policy",
+        "health insurance policy number",
     ),
     "MEDICAL_RECORD": (
         "медицинская карта",
@@ -198,6 +201,14 @@ def passport_pairs(names):
                 yield j, k
 
 
+# Only a whole, delimited column title is evidence here. A mention in a
+# sentence or in a service reference does not identify a passport number.
+_IDENTITY_COLUMN = re.compile(
+    r"(?:(?:номер|из|по) +)?(?:удостоверени[еюя] +личности|"
+    r"документ[ау]? +гражданина +(?:рф|россии|российской федерации))"
+)
+
+
 def columns(text, ocr):
     schema, parts = {}, []
     for row in re.finditer(r"[^\r\n]+", text):
@@ -209,6 +220,9 @@ def columns(text, ocr):
         fields = list(cells(line, sep))
         names = [line[a:b].strip().casefold().replace("_", " ") for a, b in fields]
         header = {i: _HEADERS[n] for i, n in enumerate(names) if n in _HEADERS}
+        for i, name in enumerate(names):
+            if _IDENTITY_COLUMN.fullmatch(name.rstrip(":")):
+                header[i] = "PASSPORT"
         pairs = (
             list(passport_pairs(names))
             if re.search(r"паспорт|passport", line, re.IGNORECASE)

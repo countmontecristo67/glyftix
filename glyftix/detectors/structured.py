@@ -8,7 +8,7 @@ _IP = re.compile(
     r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)|(?<![\w:])[a-f0-9:]{2,39}(?![\w:])"
 )
 # Normalization converts nonbreaking spaces to ASCII and U+2011 to U+2010.
-_SEP = r"[ \t.\-‐–—−]{0,3}"
+_SEP = r"[ .\-‐–—−]{0,3}"
 _PHONE = re.compile(
     rf"(?<![\w+])(?:(?:\+?7|8){_SEP}(?:\(\d{{3}}\)|\d{{3}})|\(9\d{{2}}\)|9\d{{2}})"
     rf"{_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}(?!\w)"
@@ -91,16 +91,23 @@ def international(view):
             "Установите зависимости из requirements.txt для проверки международных номеров"
         ) from exc
 
-    for m in PhoneNumberMatcher(view, None, leniency=Leniency.POSSIBLE):
-        if (
-            m.raw_string.startswith("+")
-            and m.number.country_code not in (1, 7)
-            and not (
-                m.start and (view[m.start - 1].isalnum() or view[m.start - 1] in "_+")
-            )
-            and not (
-                m.end < len(view) and (view[m.end].isalnum() or view[m.end] == "_")
-            )
-            and 8 <= sum(c.isdecimal() for c in m.raw_string) <= 15
-        ):
-            yield m.start, m.end
+    # Match each cell independently. Skipping an already merged match could
+    # swallow a valid international number in one of the source cells.
+    for cell in re.finditer(r"[^\t\r\n]+", view):
+        if "+" not in cell[0]:
+            continue
+        for m in PhoneNumberMatcher(cell[0], None, leniency=Leniency.POSSIBLE):
+            if (
+                m.raw_string.startswith("+")
+                and m.number.country_code not in (1, 7)
+                and not (
+                    m.start
+                    and (cell[0][m.start - 1].isalnum() or cell[0][m.start - 1] in "_+")
+                )
+                and not (
+                    m.end < len(cell[0])
+                    and (cell[0][m.end].isalnum() or cell[0][m.end] == "_")
+                )
+                and 8 <= sum(c.isdecimal() for c in m.raw_string) <= 15
+            ):
+                yield cell.start() + m.start, cell.start() + m.end

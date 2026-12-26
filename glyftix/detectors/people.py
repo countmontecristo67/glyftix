@@ -24,7 +24,7 @@ _PAIR = re.compile(
     rf"(?<![\w@.'’-])(?=({_WORD}) +(?:(?:de|la|van|von|del|da|der) +){{0,3}}({_WORD})(?![\w@'’-]|\.\w))"
 )
 _LABEL = re.compile(
-    r"(?:\b(?:full name|employee name|name|customer|contact|имя|клиент|сотрудник) *[:=]|\b(?:my name is|mr\.?|mrs\.?|ms\.?|dr\.?)) *$",
+    r"(?:\b(?:full name|employee name|name|customer|contact|контакт|имя|клиент|сотрудник) *[:=]|\b(?:my name is|mr\.?|mrs\.?|ms\.?|dr\.?)) *$",
     re.IGNORECASE,
 )
 _HEADERS = {

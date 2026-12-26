@@ -293,7 +293,14 @@ def evaluate(
         ):
             continue
         add(h)
+    # Retain evidence before policy exclusions, including disabled document
+    # rules. An overlapping contact must never turn it into a reversible value.
+    protected = [
+        (h.start, h.end) for h in (*baseline, *extra) if h.kind not in REVERSIBLE
+    ]
     for start, end, kind, valid in grid_hits or ():
+        if kind not in REVERSIBLE:
+            protected.append((start, end))
         if kind == "PERSONAL_COMPENSATION":
             if not p.get("context"):
                 continue
@@ -410,11 +417,10 @@ def evaluate(
         for h in hits
     ]
     findings = [asdict(h) for h in sorted(hits)]
-    if extra:
-        # Even a disabled category must not make a document reversible as a phone.
+    if protected:
         for h in findings:
             if h["kind"] in REVERSIBLE and any(
-                x.start < h["end"] and h["start"] < x.end for x in extra
+                a < h["end"] and h["start"] < b for a, b in protected
             ):
                 h["non_reversible"] = True
     return {

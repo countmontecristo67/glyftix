@@ -4,6 +4,7 @@ import base64
 import io
 import re
 from bisect import bisect
+from statistics import median
 
 from PIL import ImageDraw
 
@@ -19,6 +20,7 @@ from .documents import (
 from .grid import grid, numeric_hints, project
 from .personal.policy import REVERSIBLE, evaluate
 from .risk import _ACTION, Risk
+from .vision_columns import aligned_hints
 
 
 class WordRegions(list):
@@ -29,7 +31,7 @@ class WordRegions(list):
         self.confidence = {}
 
 
-def layout(tsv, size, geometry=None):
+def layout(tsv, size, geometry=None, *, masks=()):
     width, height = size
     parts = []
     regions = WordRegions()
@@ -58,10 +60,15 @@ def layout(tsv, size, geometry=None):
         if parts:
             # A wide horizontal gutter separates values in neighboring cells.
             last = regions[-1][2]
-            gutter = (
-                word[0].isdecimal()
-                and parts[-1][-1].isdecimal()
-                and x - last[2] > 2 * max(h, last[3] - last[1])
+            # A second pass sometimes reads a filled rectangle as a word.
+            # Keep that artifact separate from a distant status or name.
+            gutter = x - last[2] > 2 * max(h, last[3] - last[1]) and (
+                (word[0].isdecimal() and parts[-1][-1].isdecimal())
+                or any(
+                    left <= (last[0] + last[2]) / 2 <= right
+                    and top <= (last[1] + last[3]) / 2 <= bottom
+                    for left, top, right, bottom in masks
+                )
             )
             parts.append(
                 "\n"
@@ -161,6 +168,8 @@ def label_fields(text, regions, result):
         ):
             continue
         value = text[a:b]
+        if any(sep in value for sep in ("\t", "\n", "\r")):
+            continue
         if hit["source"] == "uncertain" and not (
             kind == "PERSON" and (a, b) in verified
         ):
@@ -239,6 +248,24 @@ def block_message(result, policy):
     )
 
 
+def retry_label(image, head):
+    from PIL import Image, ImageOps
+
+    pad = 6
+    box = (
+        max(0, head.left - pad),
+        max(0, head.top - pad),
+        min(image.width, head.right + pad),
+        min(image.height, head.bottom + pad),
+    )
+    crop = image.crop(box).convert("L")
+    if median(crop.tobytes()) < 128:
+        crop = ImageOps.invert(crop)
+    crop = ImageOps.autocontrast(crop)
+    crop = crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.BICUBIC)
+    return recognize(raster(crop), languages="rus").strip()
+
+
 def prepare(encoded, snapshot, journal, site, *, reversible=False):
     try:
         data = base64.b64decode(encoded, validate=True)
@@ -249,7 +276,23 @@ def prepare(encoded, snapshot, journal, site, *, reversible=False):
         geometry = grid(copy)
         text, regions = layout(recognize(png, boxes=True), copy.size, geometry)
         cells = set()
-        hints = image_hints(text, regions) or None
+        columns = list(
+            aligned_hints(
+                text,
+                regions,
+                policy.get("contextEngine", False),
+                lambda head: retry_label(copy, head),
+            )
+        )
+        hints = [*image_hints(text, regions), *columns] or None
+        protected = [
+            box
+            for a, b, box in regions
+            if any(
+                kind not in REVERSIBLE and a < end and start < b
+                for start, end, kind, _ in columns
+            )
+        ]
         original_result = None
         if geometry:
 
@@ -286,6 +329,12 @@ def prepare(encoded, snapshot, journal, site, *, reversible=False):
         require(text, "Текст не распознан. Изображение не прикреплено.")
         result = evaluate(policy, text, ocr=True, regions=regions, grid_hits=hints)
         fields = label_fields(text, regions, result) if reversible else []
+        if protected:
+            fields = [
+                f
+                for f in fields
+                if not any(intersects(f["box"], box) for box in protected)
+            ]
         summary = dict(result, findings=list(result["findings"]))
         masks = set()
         if original_result:
@@ -332,7 +381,9 @@ def prepare(encoded, snapshot, journal, site, *, reversible=False):
             if updated == png:
                 break
             png = updated
-            text, regions = layout(recognize(png, boxes=True), copy.size, geometry)
+            text, regions = layout(
+                recognize(png, boxes=True), copy.size, geometry, masks=masks
+            )
             if not text:
                 result = {"count": 0, "action": "ALLOW"}
                 break
