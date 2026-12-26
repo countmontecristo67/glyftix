@@ -71,6 +71,33 @@ def main():
                     "00123456789" not in received
                     and "1;[SNILS];[OMS];готово" in received
                 )
+            # Keeping the same digits in an adjacent column is intentional.
+            for header, row, expected in (
+                (
+                    "📋;Серия паспорта РФ;Номер;Код",
+                    "А;00 12;003456;003456",
+                    "А;[PASSPORT];[PASSPORT];003456",
+                ),
+                (
+                    "📋;Паспорт РФ;Номер анкеты на паспорт",
+                    "А;0007295432;0007295432",
+                    "А;[PASSPORT];0007295432",
+                ),
+                (
+                    "📋;Номер ведомости;Зарплатный счёт",
+                    "А;00086954321018721943;00086954321018721943",
+                    "А;00086954321018721943;[BANK_ACCOUNT]",
+                ),
+            ):
+                chat.evaluate("received.length=0")
+                csv.write_text(header + "\n" + row)
+                chat.locator("input").set_input_files(csv)
+                chat.wait_for_function("received.length===2", timeout=12000)
+                for received in chat.evaluate("received"):
+                    assert received.lstrip("\ufeff").splitlines() == [
+                        header,
+                        expected,
+                    ], received
             print("Opt-in policy published, persisted and applied to both CSV events")
         finally:
             ctx.close()

@@ -59,6 +59,28 @@ class Case:
     # Synthetic layout of OCR words on the source raster.
     regions: tuple = ()
 
+    @property
+    def action(self):
+        return "MASK" if self.kind else "ALLOW"
+
+    @property
+    def readable(self):
+        if not self.kind:
+            return ((0, len(self.text)),)
+        return ((0, self.start), (self.end, len(self.text)))
+
+    @property
+    def repeats(self):
+        return ()  # Repeated values are a separate family in layouts.py.
+
+    @property
+    def cell(self):
+        if self.source != "table":
+            return None
+        row = self.text.count("\n", 0, self.start)
+        before = self.text[self.text.rfind("\n", 0, self.start) + 1 : self.start]
+        return row, sum(before.count(sep) for sep in ("\t", ",", ";"))
+
 
 def number(rng, kind, i):
     size = TYPES[kind][0] + (2 if kind == "INN" and i % 2 else 0)

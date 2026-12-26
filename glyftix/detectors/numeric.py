@@ -2,6 +2,7 @@
 
 import re
 from functools import lru_cache
+from itertools import pairwise
 
 from ..normalizer import _phrase, _view
 from .labels import valid_date
@@ -172,24 +173,64 @@ _HEADERS.update(
 )
 
 
+def passport_pairs(names):
+    """Match adjacent, complementary parts only with an explicit passport cue."""
+    labels = [re.sub(r"[() .:—-]+", " ", name).strip() for name in names]
+    series = {
+        "серия паспорта",
+        "серия паспорта рф",
+        "паспорт серия",
+        "паспорт рф серия",
+        "passport series",
+    }
+    numbers = {
+        "номер паспорта",
+        "номер паспорта рф",
+        "паспорт номер",
+        "паспорт рф номер",
+        "passport number",
+    }
+    for i, (a, b) in enumerate(pairwise(labels)):
+        for left, right, j, k in ((a, b, i, i + 1), (b, a, i + 1, i)):
+            if (left in series and right in numbers | {"номер", "number", "№"}) or (
+                left in {"серия", "series"} and right in numbers
+            ):
+                yield j, k
+
+
 def columns(text, ocr):
-    schema = {}
+    schema, parts = {}, []
     for row in re.finditer(r"[^\r\n]+", text):
         line = row[0]
         sep = next((d for d in ("\t", ";", ",") if d in line), None)
         if not sep:
-            schema = {}
+            schema, parts = {}, []
             continue
         fields = list(cells(line, sep))
         names = [line[a:b].strip().casefold().replace("_", " ") for a, b in fields]
         header = {i: _HEADERS[n] for i, n in enumerate(names) if n in _HEADERS}
-        if header:
-            schema, delimiter, width = header, sep, len(fields)
+        pairs = (
+            list(passport_pairs(names))
+            if re.search(r"паспорт|passport", line, re.IGNORECASE)
+            else []
+        )
+        if header or pairs:
+            schema, delimiter, width, parts = header, sep, len(fields), pairs
             continue
-        if not schema or sep != delimiter or len(fields) > width:
-            schema = {}
+        if not (schema or parts) or sep != delimiter or len(fields) > width:
+            schema, parts = {}, []
             continue
-        for i, kind in schema.items():
+        active = schema
+        if parts and len(fields) == width:
+            active = schema.copy()
+            for i, j in parts:
+                series = line[slice(*fields[i])].strip()
+                number = line[slice(*fields[j])].strip()
+                if re.fullmatch(r"\d{2}[ \u00a0\u202f]?\d{2}", series) and re.fullmatch(
+                    r"\d{6}", number
+                ):
+                    active[i], active[j] = "SERIES", "DOCUMENT_NUMBER"
+        for i, kind in active.items():
             if i >= len(fields):
                 continue
             a, b = fields[i]
@@ -204,6 +245,8 @@ def columns(text, ocr):
             elif kind == "SERIES":
                 if not re.fullmatch(r"\d{2} ?\d{2}", v):
                     continue
+                kind = "PASSPORT"
+            elif kind == "DOCUMENT_NUMBER":
                 kind = "PASSPORT"
             elif (
                 kind == "PASSPORT"

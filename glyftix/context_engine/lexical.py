@@ -1,6 +1,7 @@
 """Small local classifier. Only features in the synthetic vocabulary are scored."""
 
 import json
+import math
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -36,7 +37,25 @@ def terms(label):
 @lru_cache(maxsize=1)
 def load():
     data = json.loads(PATH.read_text(encoding="utf-8"))
-    if data["format"] != 1 or tuple(data["classes"]) != CLASSES:
+
+    def finite(value):
+        return type(value) is int or (type(value) is float and math.isfinite(value))
+
+    if (
+        not isinstance(data, dict)
+        or data.get("format") != 1
+        or data.get("classes") != list(CLASSES)
+        or not finite(data.get("margin"))
+        or data["margin"] <= 0
+        or not isinstance(data.get("weights"), dict)
+        or not data["weights"]
+        or any(
+            not isinstance(row, list)
+            or len(row) != len(CLASSES)
+            or not all(finite(value) for value in row)
+            for row in data["weights"].values()
+        )
+    ):
         raise ValueError("Несовместимая модель Context Engine")
     return data
 

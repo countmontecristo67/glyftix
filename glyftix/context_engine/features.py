@@ -18,8 +18,30 @@ KIND_WORDS = {
     "BANK_CARD": r"банковск\w* карт\w*|плат[её]жн\w* карт\w*|карт\w* держател\w*|держател\w* карт\w*|срок действия карты|пан карты|card number|номер карты",
     "BANK_ACCOUNT": r"сч[её]т\w* (?:получателя|банка|поставщика)|банковск\w* реквизит\w*|реквизит\w* для перевода|расч[её]тн\w* сч[её]т\w*|бик|account number",
 }
+# Specific combinations can outweigh an unrelated word in the statistical
+# vocabulary. Avoid relying on generic "document", "ID" or "payment" alone.
+PHRASES = {
+    "PASSPORT": (
+        r"загранпаспорт(?:а|ом|е|у|ов|ы)|общегражданск\w* документ\w*|"
+        r"документ\w* (?:гражданин\w* (?:рф|россии)|россиянин\w*)|"
+        r"документ\w*[, ]+удостоверяющ\w* личность"
+    ),
+    "SNILS": r"страхов\w* идентификатор\w* (?:работник\w*|сотрудник\w*|застрахованн\w*)",
+    "INN": r"(?:постановк\w* на уч[её]т|регистрационн\w* (?:ключ|номер)) в фнс",
+    "OMS": r"енп застрахованн\w*|единый номер полиса",
+    "BANK_CARD": (
+        r"(?:дебетов\w*|кредитн\w*) карт(?:очк)?(?:а|у|е|ой|и|ы)|"
+        r"(?:номер|реквизит\w*) кредитк\w*|"
+        r"(?:номер|цифр\w*) (?:на|с) лицев\w* сторон\w* (?:карт\w*|visa|mastercard)"
+    ),
+    "BANK_ACCOUNT": (
+        r"зарплатн\w* сч[её]т\w*|сч[её]т\w* в банке|"
+        r"(?:для|на) зачислени\w* (?:зарплат\w*|заработной платы)"
+    ),
+}
 CUES = {
-    k: re.compile(r"\b(?:" + s + r")\b", re.IGNORECASE) for k, s in KIND_WORDS.items()
+    k: re.compile(r"\b(?:" + s + "|" + PHRASES[k] + r")\b", re.IGNORECASE)
+    for k, s in KIND_WORDS.items()
 }
 OTHER = re.compile(
     r"\b(?:артикул\w*|заказ\w*|договор\w*|парти[ияю]|товар\w*|заявк\w*|склад\w*|телефон\w*|мобильн\w*|трек\w*|руб\w*|сумма|цена|задач\w*|код изделия|invoice|order|sku)\b|[₽$€]",
@@ -27,6 +49,15 @@ OTHER = re.compile(
 )
 ADMIN = re.compile(
     r"\b(?:талон|обращени|файл|билет|бонус|скидоч|дисконт|посыл|операци|транзакц|брони|штрихкод|поручени|реестр|отделени|очеред|сумм|доставк|заявлен|заявк|платеж|платёж|справоч|стоимост|конверт|архив|сч[её]тчик|запис|взнос|жкх|задолжен|декларац|прибыл|квитанц|имуществ|начислен|пропуск|абонент|квартир|принтер)\w*\b",
+    re.IGNORECASE,
+)
+# A service reference can contain the very name of the requested document.
+# Scope it to the label. An explicit second field after punctuation still wins.
+SERVICE_ID = re.compile(
+    r"\b(?:(?:номер\w*|код\w*|идентификатор\w*|id) +"
+    r"(?:анкет|заявлени|обращени|талон|запрос|заявк|операци|транзакци)\w*|"
+    r"(?:заявлени|талон)\w* +(?:на|для|выдачи))\b"
+    r"[^\d,:;.!?\n\t]{0,48}[:№# —–-]*$",
     re.IGNORECASE,
 )
 DEPARTMENT = re.compile(r"\bкод отделения (?:пфр|сфр)\b", re.IGNORECASE)
@@ -163,7 +194,8 @@ def candidates(text, regions=(), ocr=False):
                     and not regions
                     and not any(c.isdigit() for c in previous)
                 ):
-                    context = previous[-60:] + " " + context
+                    before = previous[-60:]
+                    context = before + " " + context
                 header = headers[col] if headers else ""
                 above = above_label(text, regions, boxes)
                 confidence = getattr(regions, "confidence", {})
@@ -194,7 +226,8 @@ def candidates(text, regions=(), ocr=False):
                         OTHER.search(f"{context} {header} {above}")
                         or DEPARTMENT.search(f"{context} {header} {above}")
                         or any(
-                            REFERENCE.search(label) for label in (before, header, above)
+                            REFERENCE.search(label) or SERVICE_ID.search(label)
+                            for label in (before, header, above)
                         )
                     ),
                     bool(PERSON.search(context)),

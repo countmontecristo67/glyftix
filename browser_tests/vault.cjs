@@ -38,6 +38,15 @@ assert.deepEqual(vault.scanOptions().aliases, [key]);
 assert.ok(two.commit());
 assert.equal(vault.restore(session, one.aliases[0]).restored, "В");
 assert.equal(vault.restore(session, two.aliases[0]).restored, "Г");
+// Source indices are Python code points even after a non-BMP character.
+const original = "📎 А;А";
+const repeated = vault.mask(session, original, {
+  action: "MASK",
+  ranges: [[2, 3, "PERSON"], [4, 5, "PERSON"]],
+  masked: "📎 [PERSON];[PERSON]",
+});
+assert.equal(repeated, "📎 " + key + ";" + key);
+assert.equal(vault.restore(session, repeated).restored, original);
 const now = Date.now();
 Date.now = () => now + 1800001;
 assert.ok(vault.restore(session, key).error);

@@ -69,3 +69,45 @@ class LexicalTests(unittest.TestCase):
             load.cache_clear()
             with self.assertRaises(ValueError):
                 load()
+
+    def test_bad_model_stops_dependent_check_offline(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from glyftix import browser
+        from glyftix.personal.service import save
+
+        self.addCleanup(load.cache_clear)
+        data = load()
+        with (
+            tempfile.TemporaryDirectory() as home,
+            patch("socket.socket.connect", side_effect=AssertionError),
+            patch("glyftix.context_engine.lexical.PATH") as path,
+        ):
+            root = Path(home)
+            save(
+                root / "admin.json",
+                {"version": 1, "policy": dict(default(), contextEngine=True)},
+            )
+            query = {"op": "scan", "text": "ЕНП 0012345678901234"}
+            for invalid in [
+                None,
+                dict(data, format=99),
+                dict(data, weights={"енп": [0]}),
+                dict(data, margin=float("nan")),
+            ]:
+                load.cache_clear()
+                path.read_text.side_effect = (
+                    FileNotFoundError if invalid is None else None
+                )
+                path.read_text.return_value = json.dumps(invalid)
+                self.assertEqual(set(browser.handle(query, root)), {"error"})
+                self.assertEqual(
+                    browser.handle(dict(query, text="password=synthetic"), root)[
+                        "action"
+                    ],
+                    "BLOCK",
+                )
+            path.read_text.return_value = json.dumps(data)
+            self.assertEqual(browser.handle(query, root)["masked"], "ЕНП [OMS]")

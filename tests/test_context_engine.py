@@ -119,3 +119,48 @@ class ContextEngine(unittest.TestCase):
             self.assertEqual(evaluate(default(), "password=secret")["action"], "BLOCK")
             with self.assertRaises(RuntimeError):
                 evaluate(self.p, text)
+
+    def test_adjacent_repeated_values(self):
+        from benchmarks.context_engine.layouts import forms
+
+        for form in forms():
+            if form.source != "table":
+                continue
+            with self.subTest(case=form.uid):
+                result = evaluate(self.p, form.text)
+                self.assertEqual(result["action"], form.action)
+                self.assertEqual(result["masked"], form.expected)
+                self.assertEqual(evaluate(self.p, form.expected)["count"], 0)
+                self.assertEqual(len(form.cells), len(form.targets))
+
+    def test_indirect_labels_and_service_ids(self):
+        for kind, title, size in [
+            ("PASSPORT", "Внутренний документ гражданина РФ", 10),
+            ("BANK_CARD", "Цифры с лицевой стороны карты", 16),
+            ("BANK_ACCOUNT", "На зарплатный счет", 20),
+        ]:
+            number = "00086954321018721943"[:size]
+            self.assertEqual(
+                evaluate(self.p, f"{title}: {number}")["masked"], f"{title}: [{kind}]"
+            )
+        for label in ["Код заявления на выдачу паспорта", "Номер анкеты на паспорт"]:
+            self.assertFalse(list(analyze(f"{label}\n0012345678")))
+        self.assertTrue(list(analyze("Код анкеты известен, выдан МВД 0012345678")))
+
+    def test_split_passport_columns(self):
+        text = '📋,Номер паспорта,Серия,Сумма\r\n"а, б","000012","00 12",500\r\nВ,123456,0012,350'
+        result = evaluate(default(), text)
+        self.assertEqual(
+            result["masked"],
+            '📋,Номер паспорта,Серия,Сумма\r\n"а, б","[PASSPORT]","[PASSPORT]",500\r\nВ,[PASSPORT],[PASSPORT],350',
+        )
+        self.assertEqual(result["count"], 4)
+        self.assertEqual(browser.reversible_ranges(result), [])
+        for row in ["0012;000123", "0012;0012345;2", "001;123456;2"]:
+            self.assertFalse(
+                evaluate(self.p, "Серия паспорта РФ;Номер;ID\n" + row)["count"]
+            )
+        next(rule for rule in self.p["rules"] if rule["id"] == "PASSPORT")["action"] = (
+            "BLOCK"
+        )
+        self.assertEqual(evaluate(self.p, text)["action"], "BLOCK")

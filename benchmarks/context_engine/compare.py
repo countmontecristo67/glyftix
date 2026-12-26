@@ -58,6 +58,13 @@ def measure(split, name, mode, ranker, omit=""):
             )
             timings.append((perf_counter_ns() - start) / 1e6)
             found = {(h["start"], h["end"], h["kind"]) for h in result["findings"]}
+            total["action_errors"] += result["action"] != case.action
+            total["damaged"] += any(
+                a < end and start < b
+                for a, b, _ in found
+                for start, end in case.readable
+                if start < end
+            )
             assert base <= found
             if baseline["action"] == "BLOCK":
                 assert result["action"] == "BLOCK"
