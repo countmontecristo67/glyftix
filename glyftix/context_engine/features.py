@@ -9,6 +9,7 @@ from ..detectors.passport_csv import cells
 from ..detectors.structured import luhn, valid_inn, valid_snils
 from ..normalizer import _view
 from .lexical import classify
+from .paragraph import reference, sentences
 
 KIND_WORDS = {
     "PASSPORT": r"паспорт\w*|удостоверени\w* личности|выдан\w* (?:мвд|уфмс|овд)|код подразделения|дата выдачи|passport",
@@ -80,6 +81,32 @@ SERVICE_ID = re.compile(
     r"[^\d,:;.!?\n\t]{0,48}[:№# —–-]*$",
     re.IGNORECASE,
 )
+# Only an explicitly named administrative field, not a document application
+# in general. A bare "заявление на паспорт" remains ambiguous.
+_SERVICE_TITLE = re.compile(
+    r"(?:^|[.!?]\s+)[^\w\d]{0,3}(?:"
+    r"(?:номер|код|id) +(?:записи|талона|обращения|запроса) +на +"
+    r"(?:выдачу|получение|замену|оформление) +паспорта|"
+    r"(?:номер|код|id) +(?:офиса|центра|отделения) +(?:выдачи|оформления) +паспортов|"
+    r"(?:номер|код|id) +уведомления +о +готовности +паспорта)"
+    r" *(?:[:№#—–-] *|\r?\n *)\Z",
+    re.IGNORECASE,
+)
+
+
+def standalone_reference(text, hit):
+    """Distinguish an office or appointment ID from a labelled passport."""
+    if hit.kind != "PASSPORT" or hit.source != "rules":
+        return False
+    if not re.fullmatch(r"[0-9]{10}", text[hit.start : hit.end]):
+        return False
+    if not _SERVICE_TITLE.search(text[: hit.start]):
+        return False
+    return bool(
+        re.fullmatch(r" *(?:[.!?](?: +[^\d]*)?)?\s*", text[hit.end :])
+    ) and not cues(text[hit.end :])
+
+
 DEPARTMENT = re.compile(r"\bкод отделения (?:пфр|сфр)\b", re.IGNORECASE)
 REFERENCE = re.compile(
     r"\b(?:номер\w*|код\w*|идентификатор\w*|id)\s+"
@@ -117,6 +144,7 @@ class Candidate:
     identity: bool
     dated: bool
     learned: tuple[str, float] | None = None
+    linked: tuple[str, float] | None = None
 
 
 def cues(text):
@@ -174,10 +202,14 @@ def candidates(text, regions=(), ocr=False):
         return
     ends = [b for _, b, _ in regions]
     previous = ""
+    previous_end = 0
     headers = []
     separator = None
     for row, line in enumerate(re.finditer(r"[^\r\n]+", text)):
         raw = line[0]
+        if previous and text[previous_end : line.start()] not in ("\n", "\r", "\r\n"):
+            previous, headers = "", []
+        previous_end = line.end()
         sep = next((d for d in ("\t", ";", ",") if d in raw), None)
         # A comma in prose often separates the value from the issuing authority.
         if sep == "," and not headers and any(ch.isdecimal() for ch in raw):
@@ -228,6 +260,20 @@ def candidates(text, regions=(), ocr=False):
                     boxes.append(box)
                 before = field[max(0, m.start() - 64) : m.start()]
                 after = field[m.end() : m.end() + 48]
+                paragraph = None
+                if not sep and not regions and not ocr:
+                    prefix = field[max(0, m.start() - 420) : m.start()]
+                    if (
+                        previous
+                        and len(prefix) < 220
+                        and not re.search(r"[;\t]", previous)
+                    ):
+                        prefix = previous[-200:] + "\n" + prefix
+                    parts = sentences(prefix)
+                    if len(parts) > 1:
+                        paragraph = parts
+                        before = parts[-1][-64:]
+                    after = sentences(after)[0]
                 if not sep and not regions:
                     before, after = scoped(before, after)
                 context = before + " " + after
@@ -235,6 +281,7 @@ def candidates(text, regions=(), ocr=False):
                     not sep
                     and not before.strip()
                     and not regions
+                    and not re.search(r"[;\t]|[.!?] *$", previous)
                     and not any(c.isdigit() for c in previous)
                 ):
                     before = previous[-60:]
@@ -244,8 +291,11 @@ def candidates(text, regions=(), ocr=False):
                 confidence = getattr(regions, "confidence", {})
                 low = any(0 <= confidence.get(box, -1) < 50 for box in boxes)
                 local, column, upper = cues(context), cues(header), cues(above)
-                learned = None
+                learned = linked = None
                 if not (local or column or upper):
+                    if paragraph and not ADMIN.search(context):
+                        linked = reference(paragraph, cues)
+
                     # Prefer the column's own label over incidental neighboring prose.
                     label = header or above or context
                     if not ADMIN.search(label):
@@ -276,6 +326,7 @@ def candidates(text, regions=(), ocr=False):
                     bool(PERSON.search(context)),
                     bool(DATE.search(context)),
                     learned,
+                    linked,
                 )
         previous = raw
 

@@ -1,9 +1,11 @@
 """Local review history and privileges. No review data is sent to workstations."""
 
 import hashlib
+import json
 import secrets
 import time
 
+from .diagnostics import confidence
 from .policy import NAMES, require
 
 STATUSES = {"new", "review", "confirmed", "false_positive", "closed"}
@@ -151,7 +153,15 @@ def review(journal, body, actor=None):
                 related.append(dict(previous))
                 if len(related) == 5:
                     break
+        raw = db.execute(
+            "SELECT details FROM event_details WHERE device=? AND id=?", (device, event)
+        ).fetchone()
+        details = json.loads(raw[0]) if raw else None
+        if details:
+            for group in details["groups"]:
+                group.append(confidence(group[1], group[2]))
         return {
+            "details": details,
             "status": status,
             "revision": revision,
             "history": items,

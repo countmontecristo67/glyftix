@@ -281,7 +281,12 @@ def handle(message, data, device=None, *, binding=None, staged=None):
             info["ranges"] = reversible_ranges(result)
         if journal and result["count"]:
             try:
-                info["event"] = journal.record(site, snapshot["version"], result)
+                info["event"] = journal.record(
+                    site,
+                    snapshot["version"],
+                    result,
+                    channel="table" if message.get("table") is True else None,
+                )
                 if staged is not None and policy.get("evidenceKey"):
                     try:
                         payload = evidence.seal(

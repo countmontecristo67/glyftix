@@ -416,7 +416,7 @@ def prepare(encoded, snapshot, journal, site, *, reversible=False):
             error = "Копия больше 4 МиБ. Обрежьте изображение."
         event = None
         if journal and summary["count"]:
-            event = journal.record(site, snapshot["version"], summary)
+            event = journal.record(site, snapshot["version"], summary, channel="image")
             if error:
                 journal.mark(site, event, "stopped")
         if error:

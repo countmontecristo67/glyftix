@@ -60,6 +60,14 @@ def main():
                 page.click("#hide-grant")
                 client.locator("[data-case]").first.click()
                 expect(client.locator("dialog.case-card .facts")).to_be_visible()
+                expect(client.locator(".event-analysis")).to_contain_text("Текст чата")
+                expect(client.locator(".explain-row")).to_contain_text(
+                    "Встроенные правила"
+                )
+                expect(client.locator(".certainty")).to_contain_text("Уверенность")
+                assert (
+                    "@example.org" not in client.locator(".event-analysis").inner_text()
+                )
                 expect(client.locator("nav [data-do=access]")).to_have_count(0)
                 return client
 

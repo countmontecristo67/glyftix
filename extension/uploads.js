@@ -245,7 +245,12 @@
       return { copy, aliases: plan?.aliases || [], scan, plan };
     }
     const { text, delimiter } = await send({ op: "read-table", kind, encoded });
-    const scan = await send({ op: "scan", text, reversible: true });
+    const scan = await send({
+      op: "scan",
+      text,
+      reversible: true,
+      table: true,
+    });
     if (scan.action === "BLOCK") throw Error("Загрузка запрещена политикой.");
     const plan = scan.count ? vault.planMask(session, text, scan, batch) : null;
     const clean = scan.count ? (plan?.text ?? scan.masked) : text;
@@ -256,7 +261,7 @@
     const aliases = [
       ...(batch.pending?.keys() ?? vault.scanOptions().aliases ?? []),
     ].filter((k) => clean.includes(k) && !text.includes(k));
-    const check = await send({ op: "scan", text: clean, aliases });
+    const check = await send({ op: "scan", text: clean, aliases, table: true });
     if (
       check.action !== "ALLOW" ||
       check.count !== 0 ||

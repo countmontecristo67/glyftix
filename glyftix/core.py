@@ -138,15 +138,19 @@ def scan(
     return sorted(hits)
 
 
-def context_findings(text, existing, *, regions=(), ocr=False, model=None):
+def context_findings(
+    text, existing, *, regions=(), ocr=False, model=None, explanations=None
+):
     """Optional second pass. Keep baseline findings available to policy."""
     from .context_engine import additions
     from .context_engine.names import contextual_names
 
-    extra = [
-        Finding(p.start, p.end, p.kind, source="context_engine")
-        for p in additions(text, existing, regions, ocr, model)
-    ]
+    extra = []
+    for p in additions(text, existing, regions, ocr, model):
+        hit = Finding(p.start, p.end, p.kind, source="context_engine")
+        extra.append(hit)
+        if explanations is not None:
+            explanations[hit] = p.reasons
     if not ocr and not regions:
         for start, end in contextual_names(text):
             if not any(h.start < end and start < h.end for h in existing):

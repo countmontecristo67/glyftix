@@ -152,6 +152,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
                   op: msg.op,
                   site,
                   text: msg.text,
+                  ...(msg.table === true ? { table: true } : {}),
                   reversible: msg.reversible === true,
                   aliases: msg.aliases,
                 },

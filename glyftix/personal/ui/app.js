@@ -238,7 +238,7 @@ function render() {
     icon("user") +
     "</i><div><b>" +
     (agent ? "Сотрудник" : "Администратор") +
-    "</b><br><small>glyftix · 0.23.2</small></div>";
+    "</b><br><small>glyftix · 0.24.0</small></div>";
   if (limited) {
     $("#tip").textContent =
       state.role === "observer"
@@ -991,6 +991,86 @@ async function accessPage() {
   }
 }
 
+const inputChannels = {
+  message: "Текст чата",
+  table: "Таблица",
+  image: "Изображение · OCR",
+  document: "Документ",
+  gateway: "Шлюз API",
+  restore: "Восстановление",
+};
+
+function eventAnalysis(r, detail, labels) {
+  if (!detail)
+    return '<p class="audit-hint">У этой записи нет подробностей распознавания.</p>';
+  const sources = {
+    rules: "Встроенные правила",
+    grid: "Ячейка таблицы",
+    uncertain: "Неоднозначное чтение OCR",
+    context_engine: "Context Engine",
+    ner: "Распознавание сущностей",
+    context: "Контекстное правило",
+    dictionary: "Словарь",
+    regex: "Пользовательский шаблон",
+    fingerprint: "Отпечаток документа",
+    restore: "Обратная замена",
+  };
+  const reasons = {
+    near: "подпись рядом с номером",
+    column: "заголовок столбца",
+    above: "подпись над значением",
+    paragraph: "локальная модель связала номер с предыдущим предложением",
+    lexical: "локальная модель распознала смысл подписи",
+    name: "имя и фамилия по форме слов или роли человека",
+    insurance: "подпись полиса уточнила совпадение с форматом карты",
+    checksum: "верная контрольная сумма",
+    grouped: "цифры разбиты на группы",
+    date: "дата рядом",
+    identity: "упоминание человека",
+    noisy: "возможная ошибка в цифрах",
+    low_confidence: "низкая уверенность OCR",
+  };
+  const levels = { high: "Высокая", medium: "Средняя", low: "Низкая" };
+  let remaining = r.hits;
+  const rows = detail.groups.map(([kind, source, basis, n, level]) => {
+    remaining -= n;
+    const desc = [sources[source], ...basis.map((v) => reasons[v])]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      '<div class="explain-row"><div><b>' +
+      esc(labels[kind] || kind) +
+      " × " +
+      n +
+      "</b><small>" +
+      esc(desc) +
+      "</small></div>" +
+      (level
+        ? '<span class="certainty ' +
+          level +
+          '">Уверенность · ' +
+          levels[level] +
+          "</span>"
+        : "") +
+      "</div>"
+    );
+  });
+  return (
+    '<section class="event-analysis"><div class="analysis-title"><b>' +
+    esc(inputChannels[detail.channel]) +
+    "</b><span>Профиль v" +
+    r.version +
+    (detail.score == null ? "" : " · Риск " + detail.score + "/100") +
+    "</span></div>" +
+    rows.join("") +
+    (remaining > 0 ? "<small>Ещё совпадений · " + remaining + "</small>" : "") +
+    (r.action === "RESTORE"
+      ? ""
+      : '<small class="audit-hint">Уверенность отражает признаки распознавания. Баллы риска задаёт политика.</small>') +
+    "</section>"
+  );
+}
+
 function investigationCard(entry, all, labels, devices, refresh, reveal) {
   const dialog = document.createElement("dialog");
   dialog.className = "case-card";
@@ -1061,6 +1141,7 @@ function investigationCard(entry, all, labels, devices, refresh, reveal) {
             ? " · Свои правила"
             : "") +
           "</dd></div></dl>" +
+          eventAnalysis(r, d.details, labels) +
           (editable && r.views != null
             ? "<button data-unseal>Показать значения</button>"
             : "") +
@@ -1666,6 +1747,7 @@ function incidents() {
         esc(deviceNames.get(r.device) || r.device) +
         "<small>" +
         esc(r.site === "documents" ? "Документы Web" : r.site) +
+        (r.channel ? "<br>" + esc(inputChannels[r.channel]) : "") +
         "</small></td><td>" +
         esc(
           r.categories
@@ -1694,6 +1776,7 @@ function incidents() {
             : "") +
         "</td><td>" +
         (r.action === "RESTORE" ? "—" : pill(risks[r.risk], r.risk)) +
+        (r.score == null ? "" : "<small>" + r.score + "/100</small>") +
         "</td><td>" +
         esc(r.action) +
         "<small>" +
@@ -1755,6 +1838,8 @@ function incidents() {
       "stopped",
       "review",
       "version",
+      "channel",
+      "score",
     ];
     const lines = [fields.map((k) => (k === "ts" ? "time_utc" : k)).join(";")];
     for (const row of selected)
@@ -1762,7 +1847,7 @@ function incidents() {
         fields
           .map((k) => {
             const value = String(
-              k === "ts" ? new Date(row.ts * 1000).toISOString() : row[k],
+              k === "ts" ? new Date(row.ts * 1000).toISOString() : (row[k] ?? ""),
             );
             return (
               '"' +

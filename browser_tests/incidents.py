@@ -186,6 +186,10 @@ def main():
                 and "webtest@" not in safe
                 and "sealed" not in safe
             )
+            exported = list(csv.DictReader(safe.splitlines(), delimiter=";"))
+            assert any(
+                r["channel"] == "message" and r["score"].isdigit() for r in exported
+            )
             page.click('[data-do="clear-audit"]')
             print("Local and remote encrypted evidence OK")
             print("Manual file selection and direct incidents OK")

@@ -9,7 +9,7 @@ import time
 from contextlib import closing, contextmanager
 
 from ..risk import _ACTION, Risk
-from . import cases
+from . import cases, diagnostics
 from .evidence import MAX_SEALED
 from .policy import NAMES, REVERSIBLE, require
 
@@ -47,7 +47,10 @@ BATCH = 100
 
 
 def validate_event(e):
-    require(type(e) is dict and set(FIELDS) <= e.keys() <= set(FIELDS) | {"sealed"})
+    require(
+        type(e) is dict
+        and set(FIELDS) <= e.keys() <= set(FIELDS) | {"sealed", "details"}
+    )
     if "sealed" in e:
         require(e["masked"] == 1 and e["action"] not in ("BLOCK", "RESTORE"))
         value = e["sealed"]
@@ -72,6 +75,8 @@ def validate_event(e):
     require(
         len(kinds) <= e["hits"] and kinds == sorted(set(kinds)) and set(kinds) <= KINDS
     )
+    if "details" in e:
+        diagnostics.validate(e["details"], e)
 
 
 class Journal:
@@ -95,6 +100,10 @@ class Journal:
                 PRIMARY KEY(device,id))""")
             db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(ts)")
             cases.schema(db)
+            db.execute("""CREATE TABLE IF NOT EXISTS event_details (
+                device TEXT, id TEXT, details TEXT NOT NULL, PRIMARY KEY(device,id))""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS discard_details AFTER DELETE ON events
+                BEGIN DELETE FROM event_details WHERE device=OLD.device AND id=OLD.id; END""")
             db.execute("""CREATE TABLE IF NOT EXISTS evidence (
                 device TEXT, id TEXT, sealed TEXT NOT NULL, views INTEGER DEFAULT 0,
                 last_view INTEGER, PRIMARY KEY(device,id))""")
@@ -121,6 +130,19 @@ class Journal:
                 ],
             )
             for e in events:
+                if "details" in e:
+                    db.execute(
+                        """INSERT OR IGNORE INTO event_details(device,id,details)
+                        SELECT device,id,? FROM events WHERE device=? AND id=? AND categories=? AND hits=? AND action=?""",
+                        (
+                            json.dumps(e["details"], separators=(",", ":")),
+                            device,
+                            e["id"],
+                            e["categories"],
+                            e["hits"],
+                            e["action"],
+                        ),
+                    )
                 if "sealed" in e:
                     self._attach(db, device, e["id"], e["sealed"])
             db.execute(
@@ -129,13 +151,21 @@ class Journal:
                 (CAP,),
             )
 
-    def record(self, site, version, result):
-        kinds = {
-            "FINGERPRINT"
-            if h.get("source") == "fingerprint"
-            else h["subtype"] or h["kind"]
-            for h in result["findings"]
-        }
+    def record(self, site, version, result, *, channel=None):
+        if result["action"] == "RESTORE":
+            channel = "restore"
+        elif not channel:
+            channel = {"gateway": "gateway", "documents": "document"}.get(
+                site, "message"
+            )
+        kinds = []
+        for h in result["findings"]:
+            k = (
+                "FINGERPRINT"
+                if h.get("source") == "fingerprint"
+                else h.get("subtype") or h["kind"]
+            )
+            kinds.append(k if k in KINDS else "CUSTOM")
         e = {
             "id": secrets.token_hex(16),
             "ts": int(time.time()),
@@ -143,9 +173,8 @@ class Journal:
             "risk": result["risk"],
             "action": result["action"],
             "version": version,
-            "categories": ",".join(
-                sorted({k if k in KINDS else "CUSTOM" for k in kinds})
-            ),
+            "categories": ",".join(sorted(set(kinds))),
+            "details": diagnostics.build(channel, result, kinds),
             "hits": result["count"],
             "masked": 0,
             "stopped": 0,
@@ -199,15 +228,20 @@ class Journal:
                 if not reviews
                 else """, COALESCE((SELECT status FROM reviews WHERE device=events.device AND id=events.id AND status IS NOT NULL ORDER BY seq DESC LIMIT 1),'new') AS review"""
             )
-            return [
-                dict(row)
-                for row in db.execute(
-                    "SELECT device,"
-                    + ",".join(FIELDS)
-                    + status
-                    + ", evidence.views, evidence.last_view FROM events LEFT JOIN evidence USING(device,id) ORDER BY ts DESC,events.rowid DESC"
-                )
-            ]
+            results = []
+            for row in db.execute(
+                "SELECT device,"
+                + ",".join(FIELDS)
+                + status
+                + ", evidence.views, evidence.last_view, details FROM events LEFT JOIN evidence USING(device,id) LEFT JOIN event_details USING(device,id) ORDER BY ts DESC,events.rowid DESC"
+            ):
+                item = dict(row)
+                raw = item.pop("details")
+                if reviews and raw:
+                    details = json.loads(raw)
+                    item.update(channel=details["channel"], score=details["score"])
+                results.append(item)
+            return results
 
     def pending(self):
         if not self.path.exists():
@@ -218,10 +252,13 @@ class Journal:
             for row in db.execute(
                 "SELECT "
                 + ",".join(FIELDS)
-                + ",sealed FROM events LEFT JOIN evidence USING(device,id) WHERE pending=1 ORDER BY ts,events.rowid LIMIT ?",
+                + ",sealed,details FROM events LEFT JOIN evidence USING(device,id) LEFT JOIN event_details USING(device,id) WHERE pending=1 ORDER BY ts,events.rowid LIMIT ?",
                 (BATCH,),
             ):
                 event = dict(row)
+                details = event.pop("details")
+                if details:
+                    event["details"] = json.loads(details)
                 if event["sealed"] is None:
                     del event["sealed"]
                 size += len(json.dumps(event)) + 1

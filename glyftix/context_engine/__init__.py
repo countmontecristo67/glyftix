@@ -50,6 +50,10 @@ def features(c, kind, omit=""):
 
 
 def predict(c, model=None, omit=""):
+    if c.linked and model is None and not omit and not c.competing:
+        kind, margin = c.linked
+        if kind in options(c):
+            return Prediction(c.start, c.end, kind, margin, ("paragraph",))
     if c.learned and model is None and not omit and not c.competing:
         kind, margin = c.learned
         if kind in options(c):
@@ -84,6 +88,14 @@ def additions(text, existing, regions=(), ocr=False, model=None, omit=""):
     """Keep confirmed types but cover partial matches through the last digit."""
     for p in analyze(text, regions, ocr, model, omit):
         if not any(
-            h.kind in CUES and h.start <= p.start and p.end <= h.end for h in existing
+            h.kind in CUES
+            and h.start <= p.start
+            and p.end <= h.end
+            and not (
+                h.kind == "BANK_CARD"
+                and p.kind == "OMS"
+                and (h.start, h.end) == (p.start, p.end)
+            )
+            for h in existing
         ):
             yield p

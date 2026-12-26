@@ -797,6 +797,58 @@ dialog.investigation {
 .investigation > button {
   margin-top: 16px;
 }
+.event-analysis {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.analysis-title,
+.explain-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+}
+.analysis-title {
+  color: #393689;
+  background: #f2f2ff;
+}
+.analysis-title span,
+.certainty {
+  font-size: 12px;
+}
+.explain-row {
+  border-bottom: 1px solid var(--line);
+}
+.explain-row > div {
+  flex: 1 1 250px;
+}
+.explain-row small,
+.event-analysis > small {
+  display: block;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.event-analysis > small {
+  padding: 10px 16px;
+}
+.certainty {
+  border-radius: 8px;
+  padding: 4px 9px;
+  background: #edf2ff;
+  color: #394386;
+}
+.certainty.high {
+  background: #e6f7ee;
+  color: #146040;
+}
+.certainty.low {
+  background: #fff1dc;
+  color: #844514;
+}
 dialog.case-card {
   width: min(760px, 94vw);
   overflow-wrap: anywhere;

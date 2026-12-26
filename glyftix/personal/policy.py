@@ -241,6 +241,39 @@ def with_numeric_rules(p):
     return dict(p, rules=p["rules"] + extra)
 
 
+def resolve_insurance(hits, rules, matched, thresholds, explanations):
+    """Prefer a labelled policy number to a Luhn coincidence on the same span."""
+    insurance, card = rules["OMS"], rules["BANK_CARD"]
+    if (
+        insurance["action"] not in ("MASK", "BLOCK")
+        or card["action"] == "BLOCK"
+        or Risk[insurance["risk"]] < Risk[card["risk"]]
+        or any(r["type"] == "all" and "BANK_CARD" in r["value"] for r in matched)
+    ):
+        return hits, matched
+    policies = {(h.start, h.end): h for h in hits if h.kind == "OMS"}
+    conflicts = {
+        h for h in hits if h.kind == "BANK_CARD" and (h.start, h.end) in policies
+    }
+    if not conflicts:
+        return hits, matched
+    remaining = hits - conflicts
+    reduced = (
+        matched
+        if any(h.kind == "BANK_CARD" for h in remaining)
+        else [r for r in matched if r["id"] != "BANK_CARD"]
+    )
+    if any(
+        score_rules(reduced) < limit <= score_rules(matched)
+        for limit in thresholds or ()
+    ):
+        return hits, matched
+    for card_hit in conflicts:
+        h = policies[card_hit.start, card_hit.end]
+        explanations[h] = (*explanations.get(h, ()), "insurance")
+    return remaining, reduced
+
+
 def evaluate(
     p, text, *, aliases=(), grid_hits=None, ocr=False, regions=(), experiment_model=None
 ):
@@ -263,9 +296,15 @@ def evaluate(
 
     baseline = scan(text, ner=p["ner"], ner_spans=spans, ocr=ocr)
     extra = []
+    explanations = {}
     if p.get("contextEngine"):
         extra = context_findings(
-            text, baseline, regions=regions, ocr=ocr, model=experiment_model
+            text,
+            baseline,
+            regions=regions,
+            ocr=ocr,
+            model=experiment_model,
+            explanations=explanations,
         )
         for h in extra:
             add(h)
@@ -398,6 +437,24 @@ def evaluate(
         for k, r in rules.items()
         if k in found or (r["type"] == "all" and set(r["value"]) <= found)
     ]
+    if p.get("contextEngine") and {"OMS", "BANK_CARD"} <= found:
+        hits, matched = resolve_insurance(
+            hits, rules, matched, p.get("thresholds"), explanations
+        )
+    if (
+        p.get("contextEngine")
+        and not ocr
+        and not regions
+        and len(hits) == 1
+        and len(matched) == 1
+        and matched[0]["id"] == "PASSPORT"
+        and matched[0]["action"] != "BLOCK"
+        and (not p.get("thresholds") or score_rules(matched) < p["thresholds"][1])
+    ):
+        from ..context_engine.features import standalone_reference
+
+        if standalone_reference(text, next(iter(hits))):
+            hits, matched = set(), []
     rank = max((Risk[r["risk"]] for r in matched), default=Risk.NONE)
     action = max((r["action"] for r in matched), key=_ACTION.index, default="ALLOW")
     score = score_rules(matched)
@@ -416,7 +473,14 @@ def evaluate(
         else h
         for h in hits
     ]
-    findings = [asdict(h) for h in sorted(hits)]
+    findings = []
+    for h in sorted(hits):
+        item = asdict(h)
+        if h in explanations:
+            item["basis"] = list(explanations[h])
+        elif h.source == "context_engine" and h.kind == "PERSON":
+            item["basis"] = ["name"]
+        findings.append(item)
     if protected:
         for h in findings:
             if h["kind"] in REVERSIBLE and any(
