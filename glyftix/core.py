@@ -141,11 +141,17 @@ def scan(
 def context_findings(text, existing, *, regions=(), ocr=False, model=None):
     """Optional second pass. Keep baseline findings available to policy."""
     from .context_engine import additions
+    from .context_engine.names import contextual_names
 
-    return [
+    extra = [
         Finding(p.start, p.end, p.kind, source="context_engine")
         for p in additions(text, existing, regions, ocr, model)
     ]
+    if not ocr and not regions:
+        for start, end in contextual_names(text):
+            if not any(h.start < end and start < h.end for h in existing):
+                extra.append(Finding(start, end, "PERSON", source="context_engine"))
+    return extra
 
 
 def redact(text: str, findings: Iterable[Finding]) -> str:

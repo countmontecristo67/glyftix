@@ -105,14 +105,23 @@ def person_span(text: str, start: int, end: int) -> tuple[int, int] | None:
     return start, end
 
 
-def name_pairs(text: str):
-    """High-confidence fallback for missed Russian given name + surname pairs."""
+def name_pairs(text: str, *, context=None):
+    """Require a known given name and an agreeing surname. Context is cell-local."""
+    gap = r" +" if context else r"[ \t]+"
     for match in re.finditer(
-        r"(?<![\w-])(?=([А-ЯЁ][а-яё]{1,31})[ \t]+([А-ЯЁ][а-яё]{1,31})(?![\w-]))", text
+        rf"(?<![\w-])(?=([А-ЯЁ][а-яё]{{1,31}}){gap}([А-ЯЁ][а-яё]{{1,31}})(?![\w-]))",
+        text,
     ):
-        given = _analyzer().parse(match[1].lower())[0]
+        start, end = match.start(1), match.end(2)
+        parses = _analyzer().parse(match[1].lower())
+        given = parses[0]
         if not given.is_known or "Name" not in given.tag or given.score < 0.7:
-            continue
+            if not context or not context(start, end):
+                continue
+            # A role or a human action resolves ambiguous names such as Роман.
+            given = next((p for p in parses if p.is_known and "Name" in p.tag), None)
+            if given is None:
+                continue
         if any(
             s.is_known
             and "Surn" in s.tag
@@ -120,7 +129,7 @@ def name_pairs(text: str):
             == (given.tag.case, given.tag.gender, given.tag.number)
             for s in _analyzer().parse(match[2].lower())
         ):
-            yield match.start(1), match.end(2)
+            yield start, end
 
 
 def count_predicate(word: str, following: str) -> bool:
